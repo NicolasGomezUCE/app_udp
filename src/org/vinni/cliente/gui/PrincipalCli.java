@@ -14,16 +14,21 @@ import java.util.logging.Logger;
 public class PrincipalCli extends JFrame {
 
     private final int PORT = 12345;
-
+    private DatagramSocket canal; // Variable global para reutilizar el puerto
     /**
      * Creates new form Principal1
      */
     public PrincipalCli() {
         initComponents();
-
         this.btEnviar.setEnabled(true);
         this.mensajesTxt.setEditable(false);
-
+        try {
+            // Inicializamos el socket aquí para que tenga un puerto fijo asignado
+            this.canal = new DatagramSocket();
+            iniciarHiloEscucha(); // El cliente ahora siempre escucha
+        } catch (SocketException ex) {
+            Logger.getLogger(PrincipalCli.class.getName()).log(Level.SEVERE, null, ex);
+        }
     }
 
     /**
@@ -123,19 +128,27 @@ public class PrincipalCli extends JFrame {
             return ;
         }
         DatagramPacket mensajeDG = MiDatagrama.crearDataG(ip, PORT, mensaje);
-        File f = new File("c:\\aca\\","elarchivo.*" );
         try {
-            DatagramSocket canal = new DatagramSocket();
-            canal.send(mensajeDG);
-            mensajesTxt.append("Mensaje enviado \n");
-
-
-        } catch (SocketException ex) {
-            Logger.getLogger(PrincipalCli.class.getName()).log(Level.SEVERE, null, ex);
+            canal.send(mensajeDG); // Usamos el socket global
+            mensajeTxt.setText(""); // Limpiar input
         } catch (IOException ex) {
             Logger.getLogger(PrincipalCli.class.getName()).log(Level.SEVERE, null, ex);
         }
+    }
 
-
+    private void iniciarHiloEscucha() {
+        new Thread(() -> {
+            try {
+                while (true) {
+                    byte[] buffer = new byte[1000];
+                    DatagramPacket respuesta = new DatagramPacket(buffer, buffer.length);
+                    canal.receive(respuesta);
+                    String m = new String(respuesta.getData(), 0, respuesta.getLength());
+                    mensajesTxt.append(m + "\n");
+                }
+            } catch (IOException ex) {
+                mensajesTxt.append("Conexión cerrada.\n");
+            }
+        }).start();
     }
 }

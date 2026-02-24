@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.SocketException;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -18,6 +20,7 @@ import java.util.logging.Logger;
 public class PrincipalSrv extends JFrame {
 
     private final int PORT = 12345;
+    private final Set<String> clientesConectados = new HashSet<>();
 
     /**
      * Creates new form Principal1
@@ -84,41 +87,40 @@ public class PrincipalSrv extends JFrame {
     }
 
     public void iniciar(){
-        mensajesTxt.append("Servidor UDP iniciado en el puerto"+PORT+"\n");
-        byte[] buf = new byte[1000];
+        mensajesTxt.append("Servidor UDP iniciado en el puerto "+PORT+"\n");
 
         new Thread(() -> {
-            DatagramPacket dp = null;
             try {
                 DatagramSocket socketudp = new DatagramSocket(PORT);
-                boolean inicio = true;
                 this.bIniciar.setEnabled(false);
-                while (inicio) {
-                    mensajesTxt.append("Escuchando ...\n ");
-                    dp = new DatagramPacket(buf, buf.length);
+                while (true) {
+                    byte[] buf = new byte[1000]; // Buffer limpio en cada iteración
+                    DatagramPacket dp = new DatagramPacket(buf, buf.length);
                     socketudp.receive(dp);
-                    String elmensaje = new String(dp.getData());
-                    File f = new File("c:\\acasertvidor\\", "elarchivo.*");
-                    mensajesTxt.append("El mensaje recibido es " +
-                            elmensaje+"\n");
 
-                    DatagramPacket mensajeServ = MiDatagrama.crearDataG(dp.getAddress().getHostAddress(),
-                            dp.getPort(), "Mensaje recibido en el servidor");
-                    socketudp.send(mensajeServ);
-//                if (dp.getData()!= null){
-//                    inicio = false;
-//                    System.out.println(" Fin");
-//                }
+                    String clienteId = dp.getAddress().getHostAddress() + ":" + dp.getPort();
+                    clientesConectados.add(clienteId);
 
+                    String elmensaje = new String(dp.getData(), 0, dp.getLength());
+                    mensajesTxt.append("[" + clienteId + "]: " + elmensaje + "\n");
+
+                    for (String cli : clientesConectados) {
+                        String[] partes = cli.split(":");
+                        String ipCli = partes[0];
+                        int puertoCli = Integer.parseInt(partes[1]);
+
+                        // Usamos la clase MiDatagrama existente
+                        DatagramPacket paqueteReenvio = MiDatagrama.crearDataG(ipCli, puertoCli,
+                                "Cliente " + clienteId + " dice: " + elmensaje);
+                        socketudp.send(paqueteReenvio);
+                    }
                 }
-
             } catch (SocketException ex) {
                 Logger.getLogger(PrincipalSrv.class.getName()).log(Level.SEVERE, null, ex);
             } catch (IOException ex) {
                 Logger.getLogger(PrincipalSrv.class.getName()).log(Level.SEVERE, null, ex);
             }
         }).start();
-
     }
     // Variables declaration - do not modify
     private JButton bIniciar;
