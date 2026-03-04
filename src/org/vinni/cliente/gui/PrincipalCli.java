@@ -14,7 +14,9 @@ import java.util.logging.Logger;
 public class PrincipalCli extends JFrame {
 
     private final int PORT = 12345;
-    private DatagramSocket canal; // Variable global para reutilizar el puerto
+    private DatagramSocket canal; // Socket global para mantener el puerto abierto
+    private DefaultListModel<String> modeloLista = new DefaultListModel<>(); // Modelo para la lista de usuarios
+    private JList<String> listaClientes = new JList<>(modeloLista); // Componente visual de lista
     /**
      * Creates new form Principal1
      */
@@ -39,54 +41,45 @@ public class PrincipalCli extends JFrame {
     @SuppressWarnings("unchecked")
     // <editor-fold defaultstate="collapsed" desc="Generated Code">
     private void initComponents() {
-
-        this.setTitle("Cliente ");
-        jLabel1 = new JLabel();
-        jScrollPane1 = new JScrollPane();
+        this.setTitle("Cliente UDP - Privado");
+        jLabel1 = new JLabel("CLIENTE UDP : SELECCIÓN");
         mensajesTxt = new JTextArea();
         mensajeTxt = new JTextField();
-        jLabel2 = new JLabel();
-        btEnviar = new JButton();
+        jLabel2 = new JLabel("Mensaje:");
+        btEnviar = new JButton("Enviar");
+        JScrollPane jScrollPane1 = new JScrollPane(mensajesTxt);
+
+        // Nueva sección: Lista de destinatarios
+        JLabel labelLista = new JLabel("Seleccionar Destinatario:");
+        JScrollPane scrollLista = new JScrollPane(listaClientes);
 
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         getContentPane().setLayout(null);
 
-
-
-        jLabel1.setFont(new java.awt.Font("Tahoma", 1, 14)); // NOI18N
-        jLabel1.setForeground(new java.awt.Color(204, 0, 0));
-        jLabel1.setText("CLIENTE UDP : LUING");
-        getContentPane().add(jLabel1);
+        // Ajuste de coordenadas para que todo quepa
         jLabel1.setBounds(110, 10, 250, 17);
+        getContentPane().add(jLabel1);
 
-        mensajesTxt.setColumns(20);
-        mensajesTxt.setRows(5);
+        labelLista.setBounds(40, 40, 200, 20);
+        getContentPane().add(labelLista);
 
-        jScrollPane1.setViewportView(mensajesTxt);
+        scrollLista.setBounds(40, 65, 350, 60); // Lista arriba del campo mensaje
+        getContentPane().add(scrollLista);
 
-        getContentPane().add(jScrollPane1);
-        jScrollPane1.setBounds(30, 210, 410, 110);
-
-        mensajeTxt.setFont(new java.awt.Font("Verdana", 0, 14)); // NOI18N
-        getContentPane().add(mensajeTxt);
-        mensajeTxt.setBounds(40, 120, 350, 30);
-
-        jLabel2.setFont(new java.awt.Font("Verdana", 0, 14)); // NOI18N
-        jLabel2.setText("Mensaje:");
+        jLabel2.setBounds(20, 130, 120, 30);
         getContentPane().add(jLabel2);
-        jLabel2.setBounds(20, 90, 120, 30);
 
-        btEnviar.setFont(new java.awt.Font("Verdana", 0, 14)); // NOI18N
-        btEnviar.setText("Enviar");
-        btEnviar.addActionListener(new java.awt.event.ActionListener() {
-            public void actionPerformed(java.awt.event.ActionEvent evt) {
-                btEnviarActionPerformed(evt);
-            }
-        });
+        mensajeTxt.setBounds(40, 160, 350, 30);
+        getContentPane().add(mensajeTxt);
+
+        btEnviar.setBounds(327, 200, 120, 27);
+        btEnviar.addActionListener(evt -> enviarMensaje());
         getContentPane().add(btEnviar);
-        btEnviar.setBounds(327, 160, 120, 27);
 
-        setSize(new java.awt.Dimension(491, 375));
+        jScrollPane1.setBounds(30, 240, 410, 80);
+        getContentPane().add(jScrollPane1);
+
+        setSize(new java.awt.Dimension(491, 380));
         setLocationRelativeTo(null);
     }// </editor-fold>
 
@@ -114,23 +107,34 @@ public class PrincipalCli extends JFrame {
     private JButton btEnviar;
     private JLabel jLabel1;
     private JLabel jLabel2;
-    private JScrollPane jScrollPane1;
     private JTextArea mensajesTxt;
     private JTextField mensajeTxt;
     // End of variables declaration
 
 
     private void enviarMensaje() {
-        String ip = "127.0.0.1";
-        String mensaje = mensajeTxt.getText();
-        if (mensaje.isEmpty()){
-            JOptionPane.showMessageDialog(this,"No hay mensaje para enviar");
-            return ;
+        String ipServidor = "127.0.0.1";
+        String seleccionado = listaClientes.getSelectedValue(); // Puede ser null
+        String texto = mensajeTxt.getText();
+
+        if (texto.isEmpty()) return;
+
+        String mensajeProtocolo;
+        if (seleccionado != null) {
+            // MODO PRIVADO
+            mensajeProtocolo = "TO:" + seleccionado + "|" + texto;
+            mensajesTxt.append("Privado para " + seleccionado + ": " + texto + "\n");
+        } else {
+            // MODO MULTICAST (Si no hay nada seleccionado)
+            mensajeProtocolo = "ALL:" + texto;
+            mensajesTxt.append("Tú (a todos): " + texto + "\n");
         }
-        DatagramPacket mensajeDG = MiDatagrama.crearDataG(ip, PORT, mensaje);
+
+        DatagramPacket mensajeDG = MiDatagrama.crearDataG(ipServidor, PORT, mensajeProtocolo);
         try {
-            canal.send(mensajeDG); // Usamos el socket global
-            mensajeTxt.setText(""); // Limpiar input
+            canal.send(mensajeDG);
+            mensajeTxt.setText("");
+            listaClientes.clearSelection(); // Opcional: limpiar selección tras enviar
         } catch (IOException ex) {
             Logger.getLogger(PrincipalCli.class.getName()).log(Level.SEVERE, null, ex);
         }
@@ -144,10 +148,22 @@ public class PrincipalCli extends JFrame {
                     DatagramPacket respuesta = new DatagramPacket(buffer, buffer.length);
                     canal.receive(respuesta);
                     String m = new String(respuesta.getData(), 0, respuesta.getLength());
-                    mensajesTxt.append(m + "\n");
+
+                    // Si el mensaje es la lista de usuarios, actualizamos el JList
+                    if (m.startsWith("LISTA:")) {
+                        String[] usuarios = m.substring(6).split(",");
+                        modeloLista.clear();
+                        for (String u : usuarios) {
+                            // No agregarse a sí mismo a la lista (opcional)
+                            modeloLista.addElement(u);
+                        }
+                    } else {
+                        // Si es un mensaje normal o privado
+                        mensajesTxt.append(m + "\n");
+                    }
                 }
             } catch (IOException ex) {
-                mensajesTxt.append("Conexión cerrada.\n");
+                Logger.getLogger(PrincipalCli.class.getName()).log(Level.SEVERE, null, ex);
             }
         }).start();
     }
